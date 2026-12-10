@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: smart-stem-lab
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python model.py
+    startCommand: python -m streamlit run app.py --server.address 0.0.0.0 --server.port $PORT --server.headless true
+    healthCheckPath: /_stcore/health
