@@ -22,10 +22,20 @@ def hero(title,desc,eyebrow='SMART STEM ACADEMY  /  2026'):
     st.markdown(f'<div class="hero"><div class="eyebrow">{esc(eyebrow)}</div><h1>{esc(title)}</h1><p>{esc(desc)}</p></div>',unsafe_allow_html=True)
 def tile(title,desc,tag='STEM'):
     st.markdown(f'<div class="tile"><span class="tag">{esc(tag)}</span><h3>{esc(title)}</h3><small>{esc(desc)}</small></div>',unsafe_allow_html=True)
-try: db.init()
+try: db.init(); db.bootstrap_admin()
 except Exception:
     st.error('Дерекқорға қосылу мүмкін емес. DATABASE_URL конфигурациясын әкімші тексеруі қажет.'); st.stop()
 if 'email' not in st.session_state:st.session_state.email=None
+from i18n import T, install
+lang=st.sidebar.radio('Тіл / Язык',['Қазақша','Русский'],horizontal=True,key='language')
+install(lang)
+if lang=='Русский':
+    from i18n import RU_PROJECTS,RU_COURSES
+    CAT=[{**p,**RU_PROJECTS.get(p['id'],{})} for p in CAT]
+    COURSES=RU_COURSES
+    ROLES={k:T(v) for k,v in ROLES}
+    STAGES=[T(v) for v in STAGES]; GUIDE=[T(v) for v in GUIDE]
+
 def login_screen():
     left,right=st.columns([1.2,1],gap='large')
     with left:
@@ -57,7 +67,9 @@ def login_screen():
                 else:
                     msg=db.signup(e,n,p,role,setup=token)
                     if msg=='ok':st.success('Тіркелдіңіз! Кіру бөліміне өтіңіз.' if role!='teacher' else 'Әкімші растағаннан кейін кіре аласыз.')
-                    else:st.error(msg)
+                    else:
+                        if msg=='Бұл email бұрын тіркелген.':st.info(T('Бұл email бұрын тіркелген. Кіру бөлімінде бұрынғы құпиясөзді енгізіңіз.')); 
+                        else:st.error(msg)
         st.caption('Email және құпиясөз арқылы кіру. Google OAuth және email растау әлі қосылмаған. Бұл зерттеу прототипі; нақты оқушының жеке деректерін пайдаланбаңыз.')
 if not st.session_state.email:login_screen();st.stop()
 a=db.account(st.session_state.email)
@@ -65,14 +77,14 @@ if not a or not a['active']:st.session_state.email=None;st.rerun()
 email=a['email']; role=a['role']
 st.sidebar.markdown('## 🧪 Smart STEM Lab')
 st.sidebar.caption('ACADEMY · RESEARCH · INNOVATION')
-st.sidebar.write(a['name']);st.sidebar.caption(ROLES[role]+' · '+(a['team'] or 'Топ бекітілмеген'))
+st.sidebar.write(a['name']);st.sidebar.caption(ROLES[role]+' · '+(a['team'] or T('Топ бекітілмеген')))
 pages=['Басты бет','Курстар','50 STEM жоба','Зерттеу күнделігі','Виртуалды зертханалар','CodeQuest STEM','Тесттер','Материалдар','ЖИ кеңесші','Портфолио','ML зерттеу']
 if role in ('teacher','admin'):pages+=['Топтар және бақылау','Бағалау журналы']
 if role=='admin':pages+=['Әкімшілік']
 if st.session_state.get('jump') in pages:st.session_state.nav=st.session_state.pop('jump')
-page=st.sidebar.radio('Оқу кеңістігі',pages,key='nav')
+page=st.sidebar.radio('Оқу кеңістігі',pages,key='nav',format_func=T)
 if st.sidebar.button('Шығу',use_container_width=True):
-    st.session_state.clear();st.rerun()
+    saved_lang=st.session_state.get('language','Қазақша'); st.session_state.clear();st.session_state.language=saved_lang;st.rerun()
 def jump(p):st.session_state.jump=p;st.rerun()
 def ownwork():return db.query('SELECT * FROM works WHERE email=? ORDER BY project,stage',(email,))
 def project(pid):return next(x for x in CAT if x['id']==int(pid))
@@ -84,7 +96,7 @@ def aid(section,context='',grading=False):
             if not consent:st.warning('Алдымен келісімді белгілеңіз.')
             elif not q.strip():st.warning('Сұрақ жазыңыз.')
             else:
-                with st.spinner('Талдау...'):response,online=ask(section,context,q,grading)
+                with st.spinner('Талдау...'):response,online=ask(section,context,q,grading,lang)
                 st.session_state['answer_'+section]=response
         if st.session_state.get('answer_'+section):st.markdown(st.session_state['answer_'+section])
         st.caption('ЖИ ұсынысы қорытынды баға емес. Мұғалім тексереді. API кілті болмаса офлайн әдістемелік кеңес.')
@@ -171,6 +183,7 @@ elif page=='Курстар':
             elif st.button('Сабақты аяқтадым',key=f'lesson{cidx}_{i}'):db.attempt(a,c['title']+' / '+title,'lesson',1,1,{});st.rerun()
     aid('Курс '+str(cidx),json.dumps(c,ensure_ascii=False))
 elif page=='50 STEM жоба':
+    st.info(T('PBL: мәселе → зерттеу сұрағы → тәжірибе → прототип → талдау → қорғау.'))
     hero('STEM жобалар каталогы','10 бағыт бойынша 50 зерттеу сценарийі. Әр жобаның сұрағы, құралдары, өлшемдері және нақты нәтижесі бар.')
     categories=['Барлығы']+list(dict.fromkeys(p['category'] for p in CAT))
     c1,c2,c3=st.columns([2,1,1]);search=c1.text_input('Жобаны іздеу');category=c2.selectbox('Бағыт',categories);level=c3.selectbox('Деңгей',['Барлығы','Бастапқы','Орта','Жоғары'])
@@ -187,6 +200,7 @@ elif page=='50 STEM жоба':
                         st.session_state.selected_project=p['id'];jump('Зерттеу күнделігі')
     aid('Каталог','Жобалар: '+', '.join(p['title'] for p in visible))
 elif page=='Зерттеу күнделігі':
+    st.info(T('PBL: мәселе → зерттеу сұрағы → тәжірибе → прототип → талдау → қорғау.'))
     hero('Зерттеу күнделігі','Алты кезең. Әр кезеңге нақты дәлел қосып, мұғалімге жібер.')
     rows=ownwork()
     if not rows:st.info('Каталогтан жобаны таңдаңыз.');st.button('Каталогқа өту',on_click=lambda:st.session_state.update(jump='50 STEM жоба'))
@@ -210,23 +224,26 @@ elif page=='Зерттеу күнделігі':
         aid('Зерттеу '+str(selected),json.dumps(p,ensure_ascii=False),True)
 elif page=='Виртуалды зертханалар':
     hero('Smart зертханалар','Модельді өзгертіп, гипотезаны сына. Нәтижелерді зерттеу күнделігіне енгіз.')
-    tabs=st.tabs(['Ақылды жылыжай','Жылы мектеп','Электр тізбегі','Ақылды үй','3D / VR','Computer Vision'])
+    tabs=st.tabs(['Arduino / Wokwi','Ақылды жылыжай','Жылы мектеп','Электр тізбегі','Ақылды үй','Computer Vision'])
     with tabs[0]:
+        from electronics import lab
+        lab(a,lang,db)
+
+    with tabs[1]:
         @st.cache_resource
         def get_model():return train()
         model=get_model();m=st.slider('Ылғалдылық %',0,100,40);t=st.slider('Температура °C',15,40,32);p=predict(model,m,t);r=reference(m,t)
         x,y,z=st.columns(3);x.metric('ML шешімі','Қосу' if p else 'Өшіру');y.metric('Эталон','Қосу' if r else 'Өшіру');z.metric('Сәйкестік','Иә' if p==r else 'Жоқ');st.caption('Синтетикалық оқу алгоритмі; нақты агрономиялық норма емес.')
         if st.button('Өлшемді сақтау'):db.attempt(a,'Ақылды жылыжай','lab',int(p==r),1,{'moisture':m,'temperature':t,'prediction':p,'reference':r});st.success('Сақталды.')
-    with tabs[1]:
+    with tabs[2]:
         import math
         start=st.slider('Бастапқы температура °C',30,65,50);room=st.slider('Бөлме °C',15,28,22);k=st.select_slider('Оқшаулағыш моделі',options=['Жоқ','Қағаз','Мата'],value='Мата');rates={'Жоқ':.085,'Қағаз':.055,'Мата':.035}
         vals=[{'min':i,'Бақылау':room+(start-room)*math.exp(-.085*i),'Таңдалған':room+(start-room)*math.exp(-rates[k]*i)} for i in range(31)]
         st.line_chart(pd.DataFrame(vals).set_index('min'));st.caption('Ньютонның салқындау теңдеуінің оқу симуляциясы, өлшенген дерек емес.')
-    with tabs[2]:
-        u=st.slider('Кернеу В',1,12,5);res=st.slider('Кедергі Ом',10,1000,100);st.metric('Ток А',f'{u/res:.3f}');st.metric('Қуат Вт',f'{u*u/res:.3f}');st.write('I=U/R · P=UI')
     with tabs[3]:
+        u=st.slider('Кернеу В',1,12,5);res=st.slider('Кедергі Ом',10,1000,100);st.metric('Ток А',f'{u/res:.3f}');st.metric('Қуат Вт',f'{u*u/res:.3f}');st.write('I=U/R · P=UI')
+    with tabs[4]:
         dark=st.checkbox('Қараңғы');motion=st.checkbox('Қозғалыс бар');st.metric('Шам','Қосулы' if dark and motion else 'Өшірулі');st.write('AND — екі шарт бірге орындалғанда.')
-    with tabs[4]:components.html((BASE/'vr.html').read_text(),height=490);st.caption('3D браузер симуляциясы. Гарнитура режимі тексерілмеген.')
     with tabs[5]:
         st.write('Қызыл, жасыл немесе көк затты көрсет. Адамды түсірме. Сурет сақталмайды.')
         f=st.camera_input('Түсті карточка',key='labcv')
@@ -271,6 +288,12 @@ elif page=='ЖИ кеңесші':
     focus=st.selectbox('Кеңес бағыты',['Зерттеу жоспары','Python және алгоритм','Деректерді талдау','Инженерлік жобалау','Жоба рубрикасы'])
     aid('Mentor '+focus,focus,focus=='Жоба рубрикасы')
 elif page=='Портфолио':
+    with st.expander(T('Құпиясөзді өзгерту')):
+        with st.form('change_pw'):
+            old=st.text_input(T('Бұрынғы құпиясөз'),type='password'); new=st.text_input(T('Жаңа құпиясөз (12+ таңба)'),type='password'); ok=st.form_submit_button(T('Құпиясөзді сақтау'))
+        if ok:
+            if db.change_password(email,old,new):st.success(T('Құпиясөз жаңартылды.'))
+            else:st.error(T('Құпиясөзді тексеріңіз.'))
     hero('Менің портфолиом','Сабақтар, тесттер, зертханалар және зерттеу дәлелдері.')
     attempts=db.query('SELECT title,kind,score,total,created FROM attempts WHERE email=? ORDER BY created DESC',(email,))
     works=ownwork();st.subheader('Оқу нәтижесі');safe_df(attempts);st.subheader('Зерттеу кезеңдері');safe_df([{**r,'project':project(r['project'])['title'],'stage':STAGES[r['stage']]} for r in works]);st.subheader('Тапсырма бағалары');safe_df(db.query('SELECT material,status,grade,feedback,created FROM submissions WHERE email=?',(email,)))

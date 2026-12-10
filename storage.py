@@ -69,3 +69,13 @@ def visible_materials(a):
     return [r for r in rows if a["role"]=="admin" or r["author"]==a["email"] or (a["role"]=="teacher" and r["team"] in own) or (r["status"]=="published" and (r["team"]=="all" or (a["team"] and r["team"]==a["team"])))]
 def attempt(a,title,kind,score,total,detail):
     execute("INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?)",(uid(),a["email"],title,kind,int(score),int(total),json.dumps(detail,ensure_ascii=False),now()))
+
+
+def bootstrap_admin():
+    email=os.getenv("ADMIN_EMAIL","").strip().lower(); salt=os.getenv("ADMIN_BOOTSTRAP_SALT",""); pw=os.getenv("ADMIN_BOOTSTRAP_HASH","")
+    if not email or not re.fullmatch(r"[0-9a-f]{32}",salt) or not re.fullmatch(r"[0-9a-f]{64}",pw): return
+    if account(email): return
+    execute("INSERT INTO accounts VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(email) DO NOTHING",(email,"Diana · Administrator",salt,pw,"admin","","admin",1,now()))
+def change_password(email,old,new):
+    if not 12<=len(new)<=128 or not authenticate(email,old): return False
+    salt=secrets.token_hex(16); execute("UPDATE accounts SET salt=?,pw=? WHERE email=?",(salt,hashpw(new,salt),email)); return True
