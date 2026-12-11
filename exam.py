@@ -32,7 +32,7 @@ def secure_quiz(a,title,questions,key,minutes,lang,db):
         ans=val.get("answers",[])
         if not isinstance(ans,list) or len(ans)!=len(e["questions"]):return
         expired=time.time()>e["started"]+60*minutes+5
-        score=sum(type(v) is int and v==q[2] for v,q in zip(ans,e["questions"])) if not expired else 0
+        score=sum(type(v) is int and v==q[2] for v,q in zip(ans,e["questions"])) 
         events=val.get("events",{})
         names=["camera_interruption","microphone_interruption","noise_notice","gaze_notice","face_unavailable","tab_hidden"]
         counts={k:min(10000,max(0,events.get(k,0))) for k in names if isinstance(events,dict) and type(events.get(k,0)) is int}

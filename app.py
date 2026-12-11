@@ -8,7 +8,7 @@ from ai_tutor import ask
 from model import train,predict,reference,evaluate,FEATURES
 from core import detect_color
 BASE=Path(__file__).parent
-CAT=json.loads((BASE/'catalog.json').read_text()); COURSES=json.loads((BASE/'courses.json').read_text())
+CAT=json.loads((BASE/'catalog.json').read_text(encoding='utf-8')); COURSES=json.loads((BASE/'courses.json').read_text(encoding='utf-8')); COURSES_KK=COURSES
 STAGES=['Зерттеу сұрағы','Гипотеза және жоспар','Прототип және әдіс','Дерек жинау','Талдау және сынақ','Қорытынды және қорғау']
 GUIDE=['Өлшенетін сұрақ пен мәселені сипатта.','Гипотеза, тәуелсіз, тәуелді және бақылау айнымалыларын көрсет.','Жүйе сызбасы, құралдар, әдіс және қауіпсіздік шарттары.','Өлшемдер, бірліктер, қайталаулар және дерек көзі.','График, эталон, қате, шектеу және түсіндірме.','Сұраққа жауап, сандық дәлел, шектеу және келесі қадам.']
 ROLES={'student':'Білім алушы','teacher':'Оқытушы','admin':'Әкімшілік'}
@@ -27,7 +27,7 @@ except Exception:
     st.error('Дерекқорға қосылу мүмкін емес. DATABASE_URL конфигурациясын әкімші тексеруі қажет.'); st.stop()
 if 'email' not in st.session_state:st.session_state.email=None
 from i18n import T, install
-lang=st.sidebar.radio('Тіл / Язык',['Қазақша','Русский'],horizontal=True,key='language')
+lang=st.radio('Тіл / Язык',['Қазақша','Русский'],horizontal=True,key='language')
 install(lang)
 if lang=='Русский':
     from i18n import RU_PROJECTS,RU_COURSES
@@ -151,9 +151,10 @@ elif page=='Курстар':
     for i,(title,theory,practice) in enumerate(c['lessons']):
         with st.expander(f'{i+1:02d} · {title}',expanded=i==0):
             st.markdown(theory);st.info(T('Практика: ')+practice)
-            done=db.query('SELECT id FROM attempts WHERE email=? AND title=? AND kind=?',(email,c['title']+' / '+title,'lesson'))
+            lesson_title=COURSES_KK[cidx]['title']+' / '+COURSES_KK[cidx]['lessons'][i][0]
+            done=db.query('SELECT id FROM attempts WHERE email=? AND title=? AND kind=?',(email,lesson_title,'lesson'))
             if done:st.success(T('Аяқталған'))
-            elif st.button(T('Сабақты аяқтадым'),key=f'lesson{cidx}_{i}'):db.attempt(a,c['title']+' / '+title,'lesson',1,1,{});st.rerun()
+            elif st.button(T('Сабақты аяқтадым'),key=f'lesson{cidx}_{i}'):db.attempt(a,lesson_title,'lesson',1,1,{});st.rerun()
     aid('Курс '+str(cidx),json.dumps(c,ensure_ascii=False))
 elif page=='50 STEM жоба':
     st.info(T('PBL: мәселе → зерттеу сұрағы → тәжірибе → прототип → талдау → қорғау.'))
