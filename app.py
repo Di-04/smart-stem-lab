@@ -21,7 +21,7 @@ def esc(x):return html.escape(str(x))
 def hero(title,desc,eyebrow='SMART STEM ACADEMY  /  2026'):
     st.markdown(f'<div class="hero"><div class="eyebrow">{esc(T(eyebrow))}</div><h1>{esc(T(title))}</h1><p>{esc(T(desc))}</p></div>',unsafe_allow_html=True)
 def tile(title,desc,tag='STEM'):
-    st.markdown(f'<div class="tile"><span class="tag">{esc(T(tag))}</span><h3>{esc(title)}</h3><small>{esc(desc)}</small></div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="tile"><span class="tag">{esc(T(tag))}</span><h3>{esc(T(title))}</h3><small>{esc(T(desc))}</small></div>',unsafe_allow_html=True)
 try: db.init(); db.bootstrap_admin()
 except Exception:
     st.error('Дерекқорға қосылу мүмкін емес. DATABASE_URL конфигурациясын әкімші тексеруі қажет.'); st.stop()
@@ -130,37 +130,8 @@ def add_material():
             else:
                 db.execute('INSERT INTO materials VALUES(?,?,?,?,?,?,?,?)',(db.uid(),email,group,kind,title,body,status,db.now()));st.success(T('Материал жарияланды.') if status=='published' else 'Материал мұғалімнің тексеруіне жіберілді.');st.rerun()
 def quiz(title,questions,key,minutes=12):
-    st.subheader(title)
-    statekey='exam_'+key
-    if statekey not in st.session_state:
-        st.write(f'{len(questions)} сұрақ · {minutes} минут · автоматты тексеру')
-        st.info(T('Камералық бақылау міндетті емес. Бет-әлпет, көз бағыты, эмоция немесе тұлға анықталмайды. Камера қолданылмаса балл кемімейді.'))
-        proctor=st.checkbox(T('Камерамен түсті карточка арқылы техникалық тексеруге келісемін.'),key='pc_'+key)
-        if st.button(T('Тестті бастау'),type='primary',key='start_'+key):
-            st.session_state[statekey]={'end':time.time()+minutes*60,'proctor':proctor,'check':'өткізілмеді','done':False};st.rerun()
-        return
-    exam=st.session_state[statekey]
-    if exam['done']:
-        st.metric(T('Нәтиже'),f"{exam['score']}/{len(questions)}")
-        if st.button(T('Қайта тапсыру'),key='retry_'+key):del st.session_state[statekey];st.rerun()
-        return
-    remaining=max(0,int(exam['end']-time.time()))
-    components.html(f'<div style="font:600 16px system-ui;color:#1844a2">Қалған уақыт: <span id="t"></span></div><script>let n={remaining};function tick(){{document.getElementById("t").textContent=Math.floor(n/60)+":"+String(n%60).padStart(2,"0");n=Math.max(0,n-1)}}tick();setInterval(tick,1000)</script>',height=34)
-    if exam['proctor']:
-        with st.expander(T('Камераның техникалық тексеруі')):
-            st.write(T('Камераға жасыл карточка көрсетіңіз. Адамды түсірмеңіз. Сурет сақталмайды, тек техникалық тексеру нәтижесі жазылады.'))
-            f=st.camera_input(T('Жасыл карточка'),key='cam_'+key)
-            if f:
-                try:
-                    color,_=detect_color(io.BytesIO(f.getvalue()));exam['check']='карточка расталды' if color=='Жасыл' else 'қайта тексеру қажет';st.info(exam['check'])
-                except Exception:exam['check']='камера қатесі'
-    with st.form('quizform_'+key):
-        answers=[st.radio(f'{i+1}. {q}',opts,index=None,key=f'qa_{key}_{i}') for i,(q,opts,c) in enumerate(questions)]
-        submit=st.form_submit_button(T('Тестті аяқтау'),type='primary')
-    if submit or remaining<=0:
-        expired=time.time()>exam['end'];score=0 if expired else sum(x==opts[c] for x,(q,opts,c) in zip(answers,questions))
-        db.attempt(a,title,'test',score,len(questions),{'expired':expired,'camera_check':exam['check'],'answered':sum(x is not None for x in answers)})
-        exam.update(done=True,score=score);st.rerun()
+    from exam import secure_quiz
+    secure_quiz(a,title,questions,key,minutes,lang,db)
 if page=='Басты бет':
     hero(T('Сәлем, ')+a['name']+'!','Smart технологияларды зертте. Бағдарламала. STEM жобасын жасап, дәлелдермен қорға.')
     work=ownwork();attempts=db.query('SELECT * FROM attempts WHERE email=?',(email,))
@@ -173,8 +144,10 @@ if page=='Басты бет':
     aid('Басты бет','50 жоба, 10 курс. Қолданушыға оқу бағытын таңдауға көмектес.')
 elif page=='Курстар':
     hero(T('Оқу академиясы'),'Теория → шағын тәжірибе → білімді тексеру.')
-    cidx=st.selectbox(T('Курс бағыты'),range(len(COURSES)),format_func=lambda i:COURSES[i]['title']);c=COURSES[cidx]
+    cidx=st.selectbox(T('Курс бағыты'),range(len(COURSES)),format_func=lambda i:COURSES[i]['title'],key='course_index');c=COURSES[cidx]
     st.subheader(c['title']);st.write(c['summary'])
+    from long_lessons import render_lecture
+    render_lecture(cidx,lang)
     for i,(title,theory,practice) in enumerate(c['lessons']):
         with st.expander(f'{i+1:02d} · {title}',expanded=i==0):
             st.markdown(theory);st.info(T('Практика: ')+practice)
@@ -342,6 +315,7 @@ elif page=='Бағалау журналы' and role in ('teacher','admin'):
     hero(T('Бағалау журналы'),'Автоматты тест нәтижелері және мұғалімнің қорытынды бағасы.')
     permitted={r['email'] for r in db.members(a)}
     attempts=[r for r in db.query('SELECT * FROM attempts ORDER BY created DESC') if r['email'] in permitted];safe_df(attempts)
+    st.info('Сигналы камеры и микрофона — технические наблюдения, не доказательство нарушения. Оценка теста рассчитывается только по ответам.' if lang=='Русский' else 'Камера мен микрофон сигналдары — техникалық бақылау, бұзушылықтың дәлелі емес. Тест ұпайы тек жауаптар бойынша есептеледі.')
     st.download_button(T('Тест нәтижелері CSV'),pd.DataFrame(attempts).to_csv(index=False).encode('utf-8-sig'),'grades.csv')
     for r in [x for x in db.query('SELECT * FROM submissions ORDER BY created DESC') if x['email'] in permitted and x['status']=='submitted']:
         with st.expander(r['email']+' · тапсырма жауабы'):
