@@ -33,7 +33,7 @@ if lang=='Русский':
     from i18n import RU_PROJECTS,RU_COURSES
     CAT=[{**p,**RU_PROJECTS.get(p['id'],{})} for p in CAT]
     COURSES=RU_COURSES
-    ROLES={k:T(v) for k,v in ROLES}
+    ROLES={k:T(v) for k,v in ROLES.items()}
     STAGES=[T(v) for v in STAGES]; GUIDE=[T(v) for v in GUIDE]
 
 def login_screen():
