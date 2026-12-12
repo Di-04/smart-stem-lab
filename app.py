@@ -5,6 +5,8 @@ import json,os,time,html,io
 from pathlib import Path
 import storage as db
 from ai_tutor import ask
+import email_verify as ev
+import secrets
 from model import train,predict,reference,evaluate,FEATURES
 from core import detect_color
 BASE=Path(__file__).parent
@@ -14,15 +16,16 @@ GUIDE=['Өлшенетін сұрақ пен мәселені сипатта.','
 ROLES={'student':'Білім алушы','teacher':'Оқытушы','admin':'Әкімшілік'}
 st.set_page_config(page_title='Smart STEM Lab | Academy',page_icon='🧪',layout='wide')
 st.markdown("""<style>
-.stApp{background:#f5f8fd;color:#17325b} [data-testid="stSidebar"]{background:#102b50;color:white} [data-testid="stSidebar"] *{color:inherit} [data-testid="stSidebar"] input{color:#17325b} [data-testid="stSidebar"] .stButton button{color:#17325b;background:#fff} [data-testid="stSidebar"] [data-baseweb="select"]{color:#17325b}
-h1,h2,h3{color:#123568;letter-spacing:-.025em}.block-container{padding-top:2.5rem;max-width:1440px}.hero{background:linear-gradient(110deg,#123568,#2563eb);color:white;padding:34px;border-radius:22px;margin-bottom:24px}.hero h1{color:white;font-size:2.5rem;margin:0}.hero p{color:#e1eeff;font-size:1.05rem;max-width:800px}.eyebrow{color:#b9dbff;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase}.stButton button{border-radius:10px;font-weight:600}.stMetric{background:white;border:1px solid #e0e8f5;padding:18px;border-radius:14px}.tile{border:1px solid #dfe7f4;background:#fff;padding:17px;border-radius:15px;min-height:145px}.tile h3{margin:7px 0;font-size:1.05rem}.tile small{color:#52719e}.tag{font-size:12px;font-weight:600;background:#e5eeff;padding:4px 9px;border-radius:20px;color:#1844a2}.foot{font-size:.8rem;color:#58708f}.stTabs [data-baseweb="tab-list"]{gap:10px}.stTabs [data-baseweb="tab"]{padding:10px}
+:root{color-scheme:light}.stApp{background:#f7f8fc;color:#17243d} [data-testid="stSidebar"]{background:#fff;border-right:1px solid #e6e9f0} [data-testid="stSidebar"] [role="radiogroup"]{gap:5px} [data-testid="stSidebar"] label{border-radius:10px;padding:5px 8px} [data-testid="stSidebar"] label:hover{background:#f0f4ff} [data-testid="stHeader"]{background:#f7f8fc}
+h1,h2,h3{color:#17243d;letter-spacing:-.035em}.block-container{padding-top:2rem;max-width:1440px}.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#e4edff 0%,#edf2ff 62%,#f1e9ff 100%);color:#18264b;padding:36px 32px;border-radius:26px;margin:6px 0 22px;min-height:180px;border:1px solid #e1e7ff}.hero:after{content:"";position:absolute;width:180px;height:180px;right:-40px;top:-55px;border:30px solid #b6c9ff;border-radius:50%;opacity:.35;pointer-events:none}.hero h1{color:#17243d;font-size:clamp(2rem,4vw,3.1rem);line-height:1.08;margin:9px 0 14px;max-width:850px}.hero p{color:#435372;font-size:1.04rem;max-width:790px;line-height:1.65;margin:0}.eyebrow{color:#485cb2;font-size:.75rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase}.stButton button,.stDownloadButton button{border-radius:12px;font-weight:650;min-height:42px;transition:background .15s,border-color .15s}.stButton button:hover{border-color:#4168e9;background:#edf2ff;color:#1838ad}.stButton button[kind="primary"]{background:#315be7;color:white;border-color:#315be7}.stMetric{background:#fff;border:1px solid #e4e8f0;padding:18px;border-radius:18px}.tile{position:relative;border:1px solid #e1e6f1;background:linear-gradient(145deg,#fff,#f8faff);padding:20px;border-radius:19px;min-height:150px;transition:transform .15s,border-color .15s}.tile:hover{transform:translateY(-2px);border-color:#99b0ff}.tile h3{margin:14px 0 9px;font-size:1.16rem;line-height:1.25}.tile small{color:#4f607a;line-height:1.5}.tag{font-size:11px;font-weight:700;background:#e7edff;padding:6px 10px;border-radius:20px;color:#344da2}.foot{font-size:.78rem;color:#64748b;border-top:1px solid #e5e9f2;margin-top:28px;padding-top:16px}.stTabs [data-baseweb="tab-list"]{gap:10px}.stTabs [data-baseweb="tab"]{padding:10px}.feature-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}.feature-strip span{font-size:12px;background:white;border:1px solid #e1e6f2;border-radius:999px;padding:9px 12px;font-weight:700;color:#44547b}[data-testid="stForm"]{background:white;border:1px solid #e1e6f1;border-radius:20px;padding:20px}[data-testid="stExpander"]{background:#fff;border-radius:12px}.course-progress{font-size:.78rem;color:#536685}
+@media(max-width:650px){.hero{padding:22px 18px}.hero h1{font-size:1.85rem}.tile{min-height:105px}.block-container{padding:1rem}}
 </style>""",unsafe_allow_html=True)
 def esc(x):return html.escape(str(x))
 def hero(title,desc,eyebrow='SMART STEM ACADEMY  /  2026'):
     st.markdown(f'<div class="hero"><div class="eyebrow">{esc(T(eyebrow))}</div><h1>{esc(T(title))}</h1><p>{esc(T(desc))}</p></div>',unsafe_allow_html=True)
 def tile(title,desc,tag='STEM'):
     st.markdown(f'<div class="tile"><span class="tag">{esc(T(tag))}</span><h3>{esc(T(title))}</h3><small>{esc(T(desc))}</small></div>',unsafe_allow_html=True)
-try: db.init(); db.bootstrap_admin()
+try: db.init(); db.bootstrap_admin(); ev.init()
 except Exception:
     st.error('Дерекқорға қосылу мүмкін емес. DATABASE_URL конфигурациясын әкімші тексеруі қажет.'); st.stop()
 if 'email' not in st.session_state:st.session_state.email=None
@@ -36,44 +39,81 @@ if lang=='Русский':
     ROLES={k:T(v) for k,v in ROLES.items()}
     STAGES=[T(v) for v in STAGES]; GUIDE=[T(v) for v in GUIDE]
 
+def local(ru,kk):return ru if lang=='Русский' else kk
+def begin_email(email,mode,payload):
+    nonce=secrets.token_hex(24)
+    result=ev.send(email,nonce,lang)
+    if result=='sent':
+        st.session_state.pending_email={'email':email,'nonce':nonce,'mode':mode,'payload':payload,'until':time.time()+600}
+        st.rerun()
+    errors={'not_configured':local('Отправка писем пока не настроена. Новая регистрация закрыта.','Хат жіберу бапталмаған. Жаңа тіркелу жабық.'),'invalid':local('Проверьте адрес email.','Email мекенжайын тексеріңіз.'),'cooldown':local('Повторите через 90 секунд.','90 секундтан кейін қайталаңыз.'),'limit':local('Лимит писем исчерпан. Повторите позже.','Хат жіберу шегі аяқталды. Кейін қайталаңыз.'),'failed':local('Почтовый сервис не принял письмо. Обратитесь к администратору.','Пошта сервисі хатты қабылдамады. Әкімшіге хабарласыңыз.')}
+    st.error(errors.get(result,errors['failed']))
 def login_screen():
-    left,right=st.columns([1.2,1],gap='large')
+    left,right=st.columns([1.1,1],gap='large')
     with left:
-        hero(T('Болашақты STEM арқылы жаса'),'Smart технологиялар, бағдарламалау, зерттеу және инженерлік жобалау — бір білім беру кеңістігінде.')
-        c=st.columns(2)
-        for col,num,label in zip(c,['50','30'],['STEM жоба','Оқу сабағы']):col.metric(T(label),num)
-        for title,desc in [('🎓 Білім алушы','Жеке оқу маршруты, практика және жобалық портфолио.'),('👩‍🏫 Оқытушы','Топтар, тапсырмалар, зерттеу кезеңдерін тексеру.'),('🛡 Әкімшілік','Рөлдер, қолданушылар және оқу ортасын басқару.')]:
-            tile(title,desc,'Жеке кабинет')
+        hero(local('Создай свой первый Smart-проект','Алғашқы Smart жобаңды жаса'),local('От идеи к работающему прототипу. Учись на реальных задачах, программируй и проводи эксперименты.','Идеядан жұмыс істейтін прототипке дейін. Нақты тапсырмалар арқылы оқы, бағдарламала және тәжірибе жаса.'),'SMART STEM LAB / ACADEMY')
+        st.markdown('<div class="feature-strip"><span>01 / IoT</span><span>02 / AI</span><span>03 / Robotics</span><span>04 / PBL</span></div>',unsafe_allow_html=True)
+        for col,num,label in zip(st.columns(3),['50','10','3'],[local('Проекты','Жоба'),local('Курсы','Курс'),local('Роли','Рөл')]):col.metric(label,num)
+        st.markdown('### '+local('Учись через практику','Тәжірибе арқылы үйрен'))
+        for title,desc in [('⚡ Arduino & Wokwi',local('Собирай виртуальные схемы без оборудования.','Құралсыз виртуалды сұлба құрастыр.')),('✦ AI Mentor',local('Подсказки по коду, гипотезам и исследованию.','Код, гипотеза және зерттеу бойынша кеңес.')),('↗ PBL Portfolio',local('Шесть этапов от вопроса до защиты проекта.','Сұрақтан жобаны қорғауға дейінгі алты кезең.'))]:tile(title,desc,local('Практика','Тәжірибе'))
     with right:
-        st.subheader(T('Қош келдіңіз!'))
-        t1,t2=st.tabs(T(['Кіру','Тіркелу']))
+        st.subheader(local('Добро пожаловать','Қош келдіңіз'))
+        pending=st.session_state.get('pending_email')
+        if pending and pending['until']<time.time():
+            st.session_state.pop('pending_email',None);pending=None
+        if pending:
+            st.info(local('На адрес отправлен 8-значный код: ','8 таңбалы код мына мекенжайға жіберілді: ')+pending['email'])
+            with st.form('verify_mail'):
+                code=st.text_input(local('Код из письма','Хаттағы код'),max_chars=8)
+                ok=st.form_submit_button(local('Подтвердить email','Email растау'),type='primary',use_container_width=True)
+            if ok:
+                if not ev.check(pending['email'],pending['nonce'],code.strip()):st.error(local('Неверный или просроченный код.','Код қате немесе мерзімі өткен.'))
+                else:
+                    e=pending['email']
+                    if pending['mode']=='signup':
+                        n,p,requested=pending['payload']
+                        msg=db.signup(e,n,p,requested)
+                        if msg=='ok':
+                            ev.mark(e);st.session_state.pop('pending_email',None)
+                            st.session_state['auth_notice']=local('Почта подтверждена. Войдите с паролем. Преподавателям необходимо одобрение администратора.','Пошта расталды. Құпиясөзбен кіріңіз. Оқытушыларға әкімші растауы қажет.')
+                            st.rerun()
+                        else:st.session_state.pop('pending_email',None);st.error(T(msg))
+                    else:
+                        current=db.account(e)
+                        if current and current['active'] and current['role']!='admin':
+                            ev.mark(e);st.session_state.pop('pending_email',None);st.session_state.email=e;st.rerun()
+            if st.button(local('Отправить новый код','Жаңа код жіберу'),key='resend_verify'):begin_email(pending['email'],pending['mode'],pending['payload'])
+            if st.button(local('Назад к входу','Кіруге оралу')):st.session_state.pop('pending_email',None);st.rerun()
+            return
+        if st.session_state.get('auth_notice'):st.success(st.session_state.pop('auth_notice'))
+        t1,t2=st.tabs([local('Вход','Кіру'),local('Регистрация','Тіркелу')])
         with t1:
             with st.form('login'):
-                e=st.text_input('Email / Gmail'); p=st.text_input(T('Құпиясөз'),type='password'); go=st.form_submit_button(T('Платформаға кіру'),type='primary',use_container_width=True)
+                e=st.text_input('Email / Gmail');p=st.text_input(T('Құпиясөз'),type='password');go=st.form_submit_button(T('Платформаға кіру'),type='primary',use_container_width=True)
             if go:
-                a=db.authenticate(e,p)
-                if not a:st.error(T('Email немесе құпиясөз дұрыс емес.'))
-                elif not a['active']:st.warning(T('Аккаунт әкімшінің растауын күтуде немесе өшірілген.'))
-                else:st.session_state.email=a['email'];st.rerun()
+                acc=db.authenticate(e,p)
+                if not acc:st.error(T('Email немесе құпиясөз дұрыс емес.'))
+                elif not acc['active']:st.warning(T('Аккаунт әкімшінің растауын күтуде немесе өшірілген.'))
+                elif acc['role']=='admin' or ev.verified(acc['email']):st.session_state.email=acc['email'];st.rerun()
+                elif ev.configured():begin_email(acc['email'],'login',None)
+                else:st.warning(local('Подтверждение почты ещё не настроено. Вход существующих пользователей временно приостановлен; администратор может войти.','Поштаны растау әлі бапталмаған. Бұрынғы пайдаланушылардың кіруі уақытша тоқтатылды; әкімші кіре алады.'))
         with t2:
-            role=st.selectbox(T('Рөл'),list(ROLES),format_func=lambda x:ROLES[x])
+            if not ev.configured():st.warning(local('Регистрация откроется после подключения отправки писем.','Хат жіберу қосылғаннан кейін тіркелу ашылады.'))
+            requested=st.selectbox(T('Рөл'),['student','teacher'],format_func=lambda x:ROLES[x])
             with st.form('signup'):
                 e=st.text_input('Email',key='reg_email');n=st.text_input(T('Аты-жөні немесе оқу лақап аты'));p=st.text_input(T('Құпиясөз (10+ таңба)'),type='password',key='reg_pass')
-                token=st.text_input(T('Иесінің бір реттік коды'),type='password') if role=='admin' else ''
                 consent=st.checkbox(T('Демо оқу ортасының дерек сақтау шарттарымен таныстым. Нақты жеке немесе құпия дерек енгізбеймін.'))
-                go=st.form_submit_button(T('Аккаунт ашу'),type='primary',use_container_width=True)
+                go=st.form_submit_button(local('Получить код подтверждения','Растау кодын алу'),type='primary',use_container_width=True,disabled=not ev.configured())
             if go:
+                e=e.lower().strip()
                 if not consent:st.warning(T('Келісімді белгілеңіз.'))
-                else:
-                    msg=db.signup(e,n,p,role,setup=token)
-                    if msg=='ok':st.success(T('Тіркелдіңіз! Кіру бөліміне өтіңіз.' if role!='teacher' else 'Әкімші растағаннан кейін кіре аласыз.'))
-                    else:
-                        if msg=='Бұл email бұрын тіркелген.':st.info(T('Бұл email бұрын тіркелген. Кіру бөлімінде бұрынғы құпиясөзді енгізіңіз.')); 
-                        else:st.error(T(msg))
-        st.caption(T('Email және құпиясөз арқылы кіру. Google OAuth және email растау әлі қосылмаған. Бұл зерттеу прототипі; нақты оқушының жеке деректерін пайдаланбаңыз.'))
+                elif not ev.valid(e) or not 2<=len(n.strip())<=80 or not 10<=len(p)<=128:st.error(T('Email, аты-жөні және кемінде 10 таңбалық құпиясөз қажет.'))
+                elif db.account(e):st.info(T('Бұл email бұрын тіркелген. Кіру бөлімінде бұрынғы құпиясөзді енгізіңіз.'))
+                else:begin_email(e,'signup',(n,p,requested))
+        st.caption(local('Вход по email и паролю. Для новых аккаунтов требуется подтверждение почты.','Email және құпиясөзбен кіру. Жаңа аккаунт үшін пошта расталуы қажет.'))
 if not st.session_state.email:login_screen();st.stop()
 a=db.account(st.session_state.email)
-if not a or not a['active']:st.session_state.email=None;st.rerun()
+if not a or not a['active'] or (a['role']!='admin' and not ev.verified(a['email'])):st.session_state.email=None;st.rerun()
 email=a['email']; role=a['role']
 st.sidebar.markdown('## 🧪 Smart STEM Lab')
 st.sidebar.caption('ACADEMY · RESEARCH · INNOVATION')
