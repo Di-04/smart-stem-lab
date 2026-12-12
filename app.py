@@ -4,7 +4,7 @@ import pandas as pd
 import json,os,time,html,io
 from pathlib import Path
 import storage as db
-from ai_tutor import ask
+from ai_tutor import ask, check_api
 import email_verify as ev
 import secrets
 from model import train,predict,reference,evaluate,FEATURES
@@ -115,9 +115,10 @@ if not st.session_state.email:login_screen();st.stop()
 a=db.account(st.session_state.email)
 if not a or not a['active'] or (a['role']!='admin' and not ev.verified(a['email'])):st.session_state.email=None;st.rerun()
 email=a['email']; role=a['role']
-st.sidebar.markdown('## 🧪 Smart STEM Lab')
-st.sidebar.caption('ACADEMY · RESEARCH · INNOVATION')
+st.sidebar.markdown('## ✳ Smart STEM Lab')
+st.sidebar.caption(local('ТВОЯ УЧЕБНАЯ СРЕДА','СЕНІҢ ОҚУ КЕҢІСТІГІҢ'))
 st.sidebar.write(a['name']);st.sidebar.caption(ROLES[role]+' · '+(a['team'] or T('Топ бекітілмеген')))
+if ev.verified(email):st.sidebar.caption(local('✓ Email подтверждён','✓ Email расталды'))
 pages=['Басты бет','Курстар','50 STEM жоба','Зерттеу күнделігі','Виртуалды зертханалар','CodeQuest STEM','Тесттер','Материалдар','ЖИ кеңесші','Портфолио','ML зерттеу']
 if role in ('teacher','admin'):pages+=['Топтар және бақылау','Бағалау журналы']
 if role=='admin':pages+=['Әкімшілік']
@@ -177,32 +178,66 @@ if page=='Басты бет':
     work=ownwork();attempts=db.query('SELECT * FROM attempts WHERE email=?',(email,))
     cols=st.columns(4)
     for c,n,label in zip(cols,[50,10,len({r['project'] for r in work}),len(attempts)],['STEM жобалар','Оқу курстары','Менің жобам','Тест нәтижелері']):c.metric(T(label),n)
+    completed={r['title'] for r in attempts if r['kind']=='lesson'}
+    total_lessons=sum(len(c['lessons']) for c in COURSES_KK)
+    n=sum(c['title']+' / '+x[0] in completed for c in COURSES_KK for x in c['lessons'])
+    st.subheader(local('Мой учебный прогресс','Менің оқу жетістігім'))
+    st.progress(n/total_lessons,text=f'{n}/{total_lessons} '+local('уроков завершено','сабақ аяқталды'))
     st.subheader(T('Оқу маршруты'))
     for row in [[('📚 Теория және код','30 сабақ, 10 бағыт','Курстар'),('🚀 50 STEM жоба','IoT, ML, робот, экология, VR','50 STEM жоба'),('🧪 Виртуалды зертхана','Smart жүйелерді сынау','Виртуалды зертханалар')],[('🤖 CodeQuest STEM','Робот миссиялары және код','CodeQuest STEM'),('📝 Тест және практика','Таймер, автоматты тексеру','Тесттер'),('📊 Зерттеу портфолиосы','6 кезең, дәлелдер және мұғалім бағасы','Зерттеу күнделігі')]]:
         for c,(t,d,p) in zip(st.columns(3),row):
             with c:tile(t,d,'Оқу кеңістігі');st.button(T('Ашу →'),key='home_'+p,on_click=lambda v=p:st.session_state.update(jump=v))
     aid('Басты бет','50 жоба, 10 курс. Қолданушыға оқу бағытын таңдауға көмектес.')
 elif page=='Курстар':
-    hero(T('Оқу академиясы'),'Теория → шағын тәжірибе → білімді тексеру.')
-    cidx=st.selectbox(T('Курс бағыты'),range(len(COURSES)),format_func=lambda i:COURSES[i]['title'],key='course_index');c=COURSES[cidx]
-    st.subheader(c['title']);st.write(c['summary'])
-    from long_lessons import render_lecture
-    render_lecture(cidx,lang)
-    for i,(title,theory,practice) in enumerate(c['lessons']):
-        with st.expander(f'{i+1:02d} · {title}',expanded=i==0):
-            st.markdown(theory);st.info(T('Практика: ')+practice)
-            lesson_title=COURSES_KK[cidx]['title']+' / '+COURSES_KK[cidx]['lessons'][i][0]
-            done=db.query('SELECT id FROM attempts WHERE email=? AND title=? AND kind=?',(email,lesson_title,'lesson'))
-            if done:st.success(T('Аяқталған'))
-            elif st.button(T('Сабақты аяқтадым'),key=f'lesson{cidx}_{i}'):db.attempt(a,lesson_title,'lesson',1,1,{});st.rerun()
-    aid('Курс '+str(cidx),json.dumps(c,ensure_ascii=False))
+    hero(local('Выбери свой учебный маршрут','Оқу маршрутыңды таңда'),local('10 направлений Smart STEM. От понятной теории — к практике, тестам и собственному проекту.','Smart STEM бойынша 10 бағыт. Түсінікті теориядан тәжірибеге, тестке және өз жобаңды жасауға дейін.'))
+    completed={r['title'] for r in db.query("SELECT title FROM attempts WHERE email=? AND kind='lesson'",(email,))}
+    selected=st.session_state.get('active_course')
+    if selected is None:
+        search=st.text_input(local('Найти курс по названию или теме','Курсты атауы немесе тақырыбы бойынша іздеу'),key='course_search')
+        track=st.radio(local('Направление','Бағыт'),['all','code','engineering','research'],format_func=lambda x:{'all':local('Все','Барлығы'),'code':local('Код и данные','Код және деректер'),'engineering':local('Инженерия','Инженерия'),'research':local('Исследование','Зерттеу')}[x],horizontal=True,key='course_track')
+        groups={'code':{1,2,3,5,8},'engineering':{0,4,7,9},'research':{6},'all':set(range(len(COURSES)))}
+        icons=['⚡','⌘','▤','✦','⚙','◉','✎','∿','⌗','◇']
+        ids=[i for i,c in enumerate(COURSES) if i in groups[track] and search.strip().lower() in (c['title']+' '+c['summary']).lower()]
+        st.caption(local('Курсов найдено: ','Табылған курстар: ')+str(len(ids)))
+        for j in range(0,len(ids),3):
+            for col,i in zip(st.columns(3),ids[j:j+3]):
+                with col:
+                    c=COURSES[i]; n=sum(COURSES_KK[i]['title']+' / '+x[0] in completed for x in COURSES_KK[i]['lessons'])
+                    tile(icons[i]+'  '+c['title'],c['summary'],local('3 урока + лекция','3 сабақ + дәріс'))
+                    st.progress(n/len(c['lessons']),text=f"{n}/{len(c['lessons'])} "+local('уроков','сабақ'))
+                    if st.button(local('Продолжить' if n else 'Начать курс','Жалғастыру' if n else 'Курсты бастау'),key=f'open_course_{i}',use_container_width=True):st.session_state.active_course=i;st.rerun()
+        aid('Курс каталог',local('Помоги выбрать курс Smart STEM и проект PBL.','Smart STEM курсын және PBL жобасын таңдауға көмектес.'))
+    else:
+        cidx=int(selected);c=COURSES[cidx]
+        if st.button(local('← Все курсы','← Барлық курстар'),key='back_course'):st.session_state.pop('active_course',None);st.rerun()
+        st.subheader(c['title']);st.write(c['summary'])
+        n=sum(COURSES_KK[cidx]['title']+' / '+x[0] in completed for x in COURSES_KK[cidx]['lessons'])
+        st.progress(n/len(c['lessons']),text=f"{n}/{len(c['lessons'])} "+local('уроков завершено','сабақ аяқталды'))
+        theory_tab,practice_tab,route_tab=st.tabs([local('01 · Теория','01 · Теория'),local('02 · Уроки и практика','02 · Сабақтар мен тәжірибе'),local('03 · Тест и проект','03 · Тест және жоба')])
+        with theory_tab:
+            from long_lessons import render_lecture
+            render_lecture(cidx,lang)
+        with practice_tab:
+            for i,(title,theory,practice) in enumerate(c['lessons']):
+                with st.expander(f'{i+1:02d} · {title}',expanded=i==0):
+                    st.markdown(theory);st.info(T('Практика: ')+practice)
+                    lesson_title=COURSES_KK[cidx]['title']+' / '+COURSES_KK[cidx]['lessons'][i][0]
+                    if lesson_title in completed:st.success(T('Аяқталған'))
+                    elif st.button(T('Сабақты аяқтадым'),key=f'lesson{cidx}_{i}'):db.attempt(a,lesson_title,'lesson',1,1,{});st.rerun()
+        with route_tab:
+            st.write(local('Проверь знания, затем выбери проект и примени изученные технологии.','Біліміңді тексер, жоба таңдап, меңгерген технологияларды қолдан.'))
+            b1,b2,b3=st.columns(3)
+            if b1.button(local('К тестированию','Тестке өту'),use_container_width=True):st.session_state.quiz_target=cidx;jump('Тесттер')
+            if b2.button(local('В лабораторию','Зертханаға өту'),use_container_width=True):jump('Виртуалды зертханалар')
+            if b3.button(local('Выбрать проект','Жоба таңдау'),use_container_width=True):jump('50 STEM жоба')
+        aid('Курс '+str(cidx),json.dumps(c,ensure_ascii=False))
 elif page=='50 STEM жоба':
     st.info(T('PBL: мәселе → зерттеу сұрағы → тәжірибе → прототип → талдау → қорғау.'))
     hero(T('STEM жобалар каталогы'),'10 бағыт бойынша 50 зерттеу сценарийі. Әр жобаның сұрағы, құралдары, өлшемдері және нақты нәтижесі бар.')
     categories=['Барлығы']+list(dict.fromkeys(p['category'] for p in CAT))
     c1,c2,c3=st.columns([2,1,1]);search=c1.text_input(T('Жобаны іздеу'));category=c2.selectbox(T('Бағыт'),categories,format_func=T);level=c3.selectbox(T('Деңгей'),['Барлығы','Бастапқы','Орта','Жоғары'],format_func=T)
     visible=[p for p in CAT if (category=='Барлығы' or p['category']==category) and (level=='Барлығы' or p['level']==level) and search.lower() in (' '.join(str(v) for v in p.values())).lower()]
-    st.caption(f'{len(visible)} жоба табылды')
+    st.caption(local('Проектов найдено: ','Табылған жобалар: ')+str(len(visible)))
     for i in range(0,len(visible),3):
         for col,p in zip(st.columns(3),visible[i:i+3]):
             with col:
@@ -278,7 +313,7 @@ elif page=='Тесттер':
         if r['kind']=='test' and r['status']=='published':
             try:opts.append((r['id'],r['title'],json.loads(r['body'])))
             except Exception:pass
-    idx=st.selectbox(T('Тест таңдау'),range(len(opts)),format_func=lambda i:opts[i][1]);key,title,questions=opts[idx];quiz(title,questions,key)
+    idx=st.selectbox(T('Тест таңдау'),range(len(opts)),index=min(st.session_state.get('quiz_target',0),len(opts)-1),format_func=lambda i:opts[i][1]);key,title,questions=opts[idx];quiz(title,questions,key)
     if not any(k.startswith('exam_') and not v.get('done',False) for k,v in st.session_state.items() if isinstance(k,str) and isinstance(v,dict)):aid('Тестке дайындық','Жалпы тақырыпты қайталау, нақты тест жауабын берме.')
 elif page=='Материалдар':
     hero(T('Оқу кітапханасы'),'Лекциялар, тапсырмалар, тесттер және білім алушының өз ұсыныстары.')
@@ -368,11 +403,19 @@ elif page=='Әкімшілік' and role=='admin':
     hero(T('Әкімшілік панель'),'Рөлдер, оқытушыны растау, қолданушылар және жүйе күйі.')
     users=db.members(a);cols=st.columns(3)
     for c,r in zip(cols,ROLES):c.metric(ROLES[r],sum(u['role']==r for u in users))
-    safe_df(users)
+    safe_df([{**u,local('Email подтверждён','Email расталды'):ev.verified(u['email']) if u['role']!='admin' else local('Владелец','Иесі')} for u in users])
     for u in users:
         if u['email']==email:continue
         with st.expander(u['email']+' · '+ROLES[u['role']]):
             if st.button(T('Белсенді ету') if not u['active'] else 'Өшіру',key='active'+u['email']):db.execute('UPDATE accounts SET active=? WHERE email=?',(1-int(u['active']),u['email']));db.audit(email,'account_status',u['email']);st.rerun()
-    st.subheader(T('Жүйе күйі'));st.write('PostgreSQL' if db.DB else 'SQLite демо (сервер дискі уақытша)');st.write('Gemini API: '+('конфигурацияланған' if os.getenv('GEMINI_API_KEY') else 'қосылмаған'));st.write(T('50 жоба · 10 курс · 30 сабақ · 3 рөл'))
+    st.subheader(T('Жүйе күйі'))
+    st.write('PostgreSQL' if db.DB else 'SQLite demo')
+    st.write('Gemini API: '+(local('ключ установлен, не проверен','кілт орнатылған, тексерілмеген') if os.getenv('GEMINI_API_KEY') else local('не подключён','қосылмаған')))
+    if st.button(local('Проверить Gemini API','Gemini API тексеру'),key='gemini_check'):
+        ok,msg=check_api()
+        st.success(msg) if ok else st.error(msg)
+    st.write('Email verification: '+(local('настроено (доставка требует проверки)','бапталған (хат жеткізілуін тексеру керек)') if ev.configured() else local('не настроено — вход без подтверждения закрыт','бапталмаған — расталмаған кіру жабық')))
+    st.caption('Render Environment: GEMINI_API_KEY, GEMINI_MODEL (optional), RESEND_API_KEY, EMAIL_FROM')
+    st.write(T('50 жоба · 10 курс · 30 сабақ · 3 рөл'))
     aid('Әкімшілік','Платформа оқу мазмұны мен рұқсаттарын басқару.')
 st.markdown('<div class="foot">Smart STEM Lab · Сафина Диана · 7M01525 STEM · зерттеу прототипі</div>',unsafe_allow_html=True)
