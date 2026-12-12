@@ -5,3 +5,6 @@ backgroundColor="#f7f8fc"
 secondaryBackgroundColor="#ffffff"
 textColor="#17243d"
 font="sans serif"
+
+[secrets]
+files = ["~/.streamlit/secrets.toml", ".streamlit/secrets.toml", "/etc/secrets/stem-google.toml"]
