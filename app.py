@@ -22,10 +22,11 @@ h1,h2,h3{color:#17243d;letter-spacing:-.035em}.block-container{padding-top:2rem;
 @media(max-width:650px){.hero{padding:22px 18px}.hero h1{font-size:1.85rem}.tile{min-height:105px}.block-container{padding:1rem}}
 </style><style>
 /* Keep touch controls and learning content readable on small screens. */
-@media(max-width: 760px){
+[data-testid="stHorizontalBlock"] > *{min-width:0;max-width:100%}.hero h1{overflow-wrap:anywhere}
+@media(max-width: 900px){
   .block-container{padding:3.2rem .85rem 1.4rem!important;max-width:100%!important}
   [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:.8rem!important}
-  [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{width:100%!important;min-width:0!important;flex:1 1 100%!important}
+  [data-testid="stHorizontalBlock"]>[data-testid="stColumn"],[data-testid="stHorizontalBlock"]>[data-testid="column"]{width:100%!important;min-width:0!important;flex:1 1 100%!important}
   [data-testid="stColumn"]{min-width:0!important}
   .hero{padding:22px 18px!important;border-radius:18px!important;min-height:0!important}
   .hero h1{font-size:1.85rem!important;overflow-wrap:anywhere}
@@ -63,7 +64,10 @@ if lang=='Русский':
 
 def local(ru,kk):return ru if lang=='Русский' else kk
 def google_gate():
-    if not ga.configured():return
+    if not ga.configured():
+        if st.session_state.get('auth_mode')=='google':
+            st.session_state.pop('email',None);st.session_state.pop('auth_mode',None)
+        return
     if not st.user.is_logged_in:
         if st.session_state.get('auth_mode')=='google':
             st.session_state.pop('email',None);st.session_state.pop('auth_mode',None)
@@ -114,7 +118,7 @@ def begin_email(email,mode,payload):
     errors={'not_configured':local('Отправка писем пока не настроена. Новая регистрация закрыта.','Хат жіберу бапталмаған. Жаңа тіркелу жабық.'),'invalid':local('Проверьте адрес email.','Email мекенжайын тексеріңіз.'),'cooldown':local('Повторите через 90 секунд.','90 секундтан кейін қайталаңыз.'),'limit':local('Лимит писем исчерпан. Повторите позже.','Хат жіберу шегі аяқталды. Кейін қайталаңыз.'),'failed':local('Почтовый сервис не принял письмо. Обратитесь к администратору.','Пошта сервисі хатты қабылдамады. Әкімшіге хабарласыңыз.')}
     st.error(errors.get(result,errors['failed']))
 def login_screen():
-    right,left=st.columns([1,1.1],gap='large')
+    right,left=st.columns([1,1],gap='medium')
     with left:
         hero(local('Создай свой первый Smart-проект','Алғашқы Smart жобаңды жаса'),local('От идеи к работающему прототипу. Учись на реальных задачах, программируй и проводи эксперименты.','Идеядан жұмыс істейтін прототипке дейін. Нақты тапсырмалар арқылы оқы, бағдарламала және тәжірибе жаса.'),'SMART STEM LAB / ACADEMY')
         st.markdown('<div class="feature-strip"><span>01 / IoT</span><span>02 / AI</span><span>03 / Robotics</span><span>04 / PBL</span></div>',unsafe_allow_html=True)
@@ -127,7 +131,7 @@ def login_screen():
             if st.button(local('G · Войти через Google','G · Google арқылы кіру'),key='google_login',type='primary',use_container_width=True):st.login()
             st.caption(local('Google подтверждает адрес. Для новых преподавателей необходимо одобрение администратора.','Google пошта мекенжайын растайды. Жаңа оқытушыларды әкімші бекітеді.'))
         else:
-            st.info(local('Вход через Google подготовлен. Требуется настройка Google OAuth владельцем платформы.','Google арқылы кіру дайындалды. Платформа иесі Google OAuth баптауы қажет.'))
+            st.info(local('Вход через Google пока недоступен: владелец ещё не подключил Google OAuth.','Google арқылы кіру әзірге қолжетімсіз: Google OAuth әлі бапталмаған.'))
         pending=st.session_state.get('pending_email')
         if pending and pending['until']<time.time():
             st.session_state.pop('pending_email',None);pending=None
@@ -156,8 +160,7 @@ def login_screen():
             if st.button(local('Назад к входу','Кіруге оралу')):st.session_state.pop('pending_email',None);st.rerun()
             return
         if st.session_state.get('auth_notice'):st.success(st.session_state.pop('auth_notice'))
-        t1,t2=st.tabs([local('Вход','Кіру'),local('Регистрация','Тіркелу')])
-        with t1:
+        with st.expander(local('Вход по паролю (администратор и ранее подтверждённые аккаунты)','Құпиясөзбен кіру (әкімші және бұрын расталған аккаунттар)'),expanded=not ga.configured()):
             with st.form('login'):
                 e=st.text_input('Email / Gmail');p=st.text_input(T('Құпиясөз'),type='password');go=st.form_submit_button(T('Платформаға кіру'),type='primary',use_container_width=True)
             if go:
@@ -168,23 +171,26 @@ def login_screen():
                 elif acc['role']=='admin' or ev.verified(acc['email']):st.session_state.email=acc['email'];st.rerun()
                 elif ev.configured():begin_email(acc['email'],'login',None)
                 else:st.warning(local('Подтверждение почты ещё не настроено. Вход существующих пользователей временно приостановлен; администратор может войти.','Поштаны растау әлі бапталмаған. Бұрынғы пайдаланушылардың кіруі уақытша тоқтатылды; әкімші кіре алады.'))
-        with t2:
-            if not ev.configured():st.info(local('Регистрация через Google — кнопка выше. Регистрация по паролю доступна после настройки почты.','Google арқылы тіркелу — жоғарыдағы батырма. Құпиясөзбен тіркелу пошта сервисі қосылғанда ашылады.'))
-            requested=st.selectbox(T('Рөл'),['student','teacher'],format_func=lambda x:ROLES[x])
-            with st.form('signup'):
-                e=st.text_input('Email',key='reg_email');n=st.text_input(T('Аты-жөні немесе оқу лақап аты'));p=st.text_input(T('Құпиясөз (10+ таңба)'),type='password',key='reg_pass')
-                consent=st.checkbox(T('Демо оқу ортасының дерек сақтау шарттарымен таныстым. Нақты жеке немесе құпия дерек енгізбеймін.'))
-                go=st.form_submit_button(local('Получить код подтверждения','Растау кодын алу'),type='primary',use_container_width=True,disabled=not ev.configured())
-            if go:
-                e=e.lower().strip()
-                if not consent:st.warning(T('Келісімді белгілеңіз.'))
-                elif not ev.valid(e) or not 2<=len(n.strip())<=80 or not 10<=len(p)<=128:st.error(T('Email, аты-жөні және кемінде 10 таңбалық құпиясөз қажет.'))
-                elif db.account(e):st.info(T('Бұл email бұрын тіркелген. Кіру бөлімінде бұрынғы құпиясөзді енгізіңіз.'))
-                else:begin_email(e,'signup',(n,p,requested))
+        if ev.configured():
+            with st.expander(local('Регистрация с подтверждением email','Email растау арқылы тіркелу')):
+                requested=st.selectbox(T('Рөл'),['student','teacher'],format_func=lambda x:ROLES[x])
+                with st.form('signup'):
+                    e=st.text_input('Email',key='reg_email');n=st.text_input(T('Аты-жөні немесе оқу лақап аты'));p=st.text_input(T('Құпиясөз (10+ таңба)'),type='password',key='reg_pass')
+                    consent=st.checkbox(T('Демо оқу ортасының дерек сақтау шарттарымен таныстым. Нақты жеке немесе құпия дерек енгізбеймін.'))
+                    go=st.form_submit_button(local('Получить код подтверждения','Растау кодын алу'),type='primary',use_container_width=True,disabled=not ev.configured())
+                if go:
+                    e=e.lower().strip()
+                    if not consent:st.warning(T('Келісімді белгілеңіз.'))
+                    elif not ev.valid(e) or not 2<=len(n.strip())<=80 or not 10<=len(p)<=128:st.error(T('Email, аты-жөні және кемінде 10 таңбалық құпиясөз қажет.'))
+                    elif db.account(e):st.info(T('Бұл email бұрын тіркелген. Кіру бөлімінде бұрынғы құпиясөзді енгізіңіз.'))
+                    else:begin_email(e,'signup',(n,p,requested))
+        elif not ga.configured():
+            st.caption(local('Новые аккаунты пока недоступны. Нужен Google OAuth или сервис подтверждения email.','Жаңа аккаунт ашу әзірге қолжетімсіз. Google OAuth немесе пошта растау сервисі қажет.'))
         st.caption(local('Вход по email и паролю. Для новых аккаунтов требуется подтверждение почты.','Email және құпиясөзбен кіру. Жаңа аккаунт үшін пошта расталуы қажет.'))
 if not st.session_state.email:login_screen();st.stop()
 a=db.account(st.session_state.email)
-if not a or not a['active'] or (a['role']!='admin' and not ev.verified(a['email'])):st.session_state.email=None;st.rerun()
+if not a or not a['active'] or (a['role']!='admin' and not ev.verified(a['email'])) or (a and ga.linked(a['email']) and st.session_state.get('auth_mode')!='google'):
+    st.session_state.pop('email',None);st.session_state.pop('auth_mode',None);st.rerun()
 email=a['email']; role=a['role']
 st.sidebar.markdown('## ✳ Smart STEM Lab')
 st.sidebar.caption(local('ТВОЯ УЧЕБНАЯ СРЕДА','СЕНІҢ ОҚУ КЕҢІСТІГІҢ'))
