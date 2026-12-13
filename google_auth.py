@@ -52,6 +52,7 @@ def bind(subject,email,name,requested,password=None):
         a=c.execute(db.sql("SELECT role FROM accounts WHERE email=?"),(email,)).fetchone()
         if a and a["role"]=="admin":return "admin"
         verified_before=bool(c.execute(db.sql("SELECT email FROM verified_email_v3 WHERE email=?"),(email,)).fetchone())
+        if a and not verified_before:return "conflict"
         allow_password=False
         if a:
             if verified_before:

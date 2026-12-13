@@ -86,6 +86,8 @@ def google_gate():
         st.write(mail)
         if prior and prior['role']=='admin':
             st.warning(local('Администратор входит отдельно по паролю.','Әкімші құпиясөзбен бөлек кіреді.'))
+        elif prior and not ev.verified(mail):
+            st.warning(local('Этот адрес уже используется в неподтверждённом аккаунте. Войдите с паролем; для связывания Google обратитесь к администратору.','Бұл email расталмаған аккаунтта қолданылған. Құпиясөзбен кіріңіз; Google байланыстыру үшін әкімшіге хабарласыңыз.'))
         else:
             if prior:
                 st.info(local('Найден существующий аккаунт. Роль и работы сохранятся. Для ранее подтверждённой почты пароль сохранится; для неподтверждённой — вход только через Google.','Бұрынғы аккаунт табылды. Рөл мен жұмыстар сақталады. Расталған поштада құпиясөз сақталады; расталмаған поштада тек Google арқылы кіруге болады.'))
@@ -111,14 +113,6 @@ def google_gate():
     st.session_state.email=acc['email'];st.session_state.auth_mode='google'
 
 google_gate()
-def begin_email(email,mode,payload):
-    nonce=secrets.token_hex(24)
-    result=ev.send(email,nonce,lang)
-    if result=='sent':
-        st.session_state.pending_email={'email':email,'nonce':nonce,'mode':mode,'payload':payload,'until':time.time()+600}
-        st.rerun()
-    errors={'not_configured':local('Отправка писем пока не настроена. Новая регистрация закрыта.','Хат жіберу бапталмаған. Жаңа тіркелу жабық.'),'invalid':local('Проверьте адрес email.','Email мекенжайын тексеріңіз.'),'cooldown':local('Повторите через 90 секунд.','90 секундтан кейін қайталаңыз.'),'limit':local('Лимит писем исчерпан. Повторите позже.','Хат жіберу шегі аяқталды. Кейін қайталаңыз.'),'failed':local('Почтовый сервис не принял письмо. Обратитесь к администратору.','Пошта сервисі хатты қабылдамады. Әкімшіге хабарласыңыз.')}
-    st.error(errors.get(result,errors['failed']))
 def login_screen():
     right,left=st.columns([1,1],gap='medium')
     with left:
@@ -132,35 +126,7 @@ def login_screen():
         if ga.configured():
             if st.button(local('G · Войти через Google','G · Google арқылы кіру'),key='google_login',type='primary',use_container_width=True):st.login()
             st.caption(local('Google подтверждает адрес. Для новых преподавателей необходимо одобрение администратора.','Google пошта мекенжайын растайды. Жаңа оқытушыларды әкімші бекітеді.'))
-        else:
-            st.info(local('Вход через Google пока недоступен: владелец ещё не подключил Google OAuth.','Google арқылы кіру әзірге қолжетімсіз: Google OAuth әлі бапталмаған.'))
-        pending=st.session_state.get('pending_email')
-        if pending and pending['until']<time.time():
-            st.session_state.pop('pending_email',None);pending=None
-        if pending:
-            st.info(local('На адрес отправлен 8-значный код: ','8 таңбалы код мына мекенжайға жіберілді: ')+pending['email'])
-            with st.form('verify_mail'):
-                code=st.text_input(local('Код из письма','Хаттағы код'),max_chars=8)
-                ok=st.form_submit_button(local('Подтвердить email','Email растау'),type='primary',use_container_width=True)
-            if ok:
-                if not ev.check(pending['email'],pending['nonce'],code.strip()):st.error(local('Неверный или просроченный код.','Код қате немесе мерзімі өткен.'))
-                else:
-                    e=pending['email']
-                    if pending['mode']=='signup':
-                        n,p,requested=pending['payload']
-                        msg=db.signup(e,n,p,requested)
-                        if msg=='ok':
-                            ev.mark(e);st.session_state.pop('pending_email',None)
-                            st.session_state['auth_notice']=local('Почта подтверждена. Войдите с паролем. Преподавателям необходимо одобрение администратора.','Пошта расталды. Құпиясөзбен кіріңіз. Оқытушыларға әкімші растауы қажет.')
-                            st.rerun()
-                        else:st.session_state.pop('pending_email',None);st.error(T(msg))
-                    else:
-                        current=db.account(e)
-                        if current and current['active'] and current['role']!='admin':
-                            ev.mark(e);st.session_state.pop('pending_email',None);st.session_state.email=e;st.rerun()
-            if st.button(local('Отправить новый код','Жаңа код жіберу'),key='resend_verify'):begin_email(pending['email'],pending['mode'],pending['payload'])
-            if st.button(local('Назад к входу','Кіруге оралу')):st.session_state.pop('pending_email',None);st.rerun()
-            return
+        st.session_state.pop('pending_email',None)
         if st.session_state.get('auth_notice'):st.success(st.session_state.pop('auth_notice'))
         t1,t2=st.tabs([local('Вход','Кіру'),local('Регистрация','Тіркелу')])
         with t1:
@@ -171,33 +137,37 @@ def login_screen():
                 if not acc:st.error(T('Email немесе құпиясөз дұрыс емес.'))
                 elif not acc['active']:st.warning(T('Аккаунт әкімшінің растауын күтуде немесе өшірілген.'))
                 elif ga.requires_google(acc['email']):st.info(local('Войдите через Google.','Google арқылы кіріңіз.'))
-                elif acc['role']=='admin' or ev.verified(acc['email']):
+                else:
                     st.session_state.email=acc['email'];st.session_state.auth_mode='password';st.rerun()
-                elif ev.configured():begin_email(acc['email'],'login',None)
-                else:st.warning(local('Подтвердите адрес через Google, если доступен, или обратитесь к администратору для настройки отправки кода.','Google қолжетімді болса, поштаңызды растаңыз немесе код жіберуді баптау үшін әкімшіге хабарласыңыз.'))
         with t2:
-            st.write(local('Создайте аккаунт с email и паролем. Подтверждение адреса обязательно.','Email және құпиясөз арқылы аккаунт ашыңыз. Поштаны растау міндетті.'))
+            st.write(local('Создайте аккаунт с email и паролем. Код подтверждения не требуется.','Email және құпиясөз арқылы аккаунт ашыңыз. Растау коды қажет емес.'))
             requested=st.selectbox(T('Рөл'),['student','teacher'],format_func=lambda x:ROLES[x])
             with st.form('signup'):
                 e=st.text_input('Email',key='reg_email');n=st.text_input(T('Аты-жөні немесе оқу лақап аты'));p=st.text_input(T('Құпиясөз (10+ таңба)'),type='password',key='reg_pass')
                 consent=st.checkbox(T('Демо оқу ортасының дерек сақтау шарттарымен таныстым. Нақты жеке немесе құпия дерек енгізбеймін.'))
-                go=st.form_submit_button(local('Получить код подтверждения','Растау кодын алу'),type='primary',use_container_width=True)
+                go=st.form_submit_button(local('Создать аккаунт','Аккаунт ашу'),type='primary',use_container_width=True)
             if go:
                 e=e.lower().strip()
                 if not consent:st.warning(T('Келісімді белгілеңіз.'))
                 elif not ev.valid(e) or not 2<=len(n.strip())<=80 or not 10<=len(p)<=128:st.error(T('Email, аты-жөні және кемінде 10 таңбалық құпиясөз қажет.'))
                 elif db.account(e):st.info(T('Бұл email бұрын тіркелген. Кіру бөлімінде бұрынғы құпиясөзді енгізіңіз.'))
-                else:begin_email(e,'signup',(n,p,requested))
-            if not ev.configured():
-                st.caption(local('Отправка кодов пока не настроена. Аккаунт не будет создан без проверки почты.','Код жіберу әлі бапталмаған. Пошта расталмай аккаунт ашылмайды.'))
+                else:
+                    msg=db.signup(e,n,p,requested)
+                    if msg=='ok':
+                        if requested=='student':
+                            st.session_state.email=e;st.session_state.auth_mode='password';st.rerun()
+                        else:
+                            st.session_state.auth_notice=local('Аккаунт создан. Вход откроется после одобрения администратора.','Аккаунт ашылды. Әкімші растағаннан кейін кіре аласыз.')
+                            st.rerun()
+                    else:st.error(T(msg))
             if ga.configured():
                 st.divider()
                 if st.button(local('Подтвердить Gmail через Google и зарегистрироваться','Gmail-ды Google арқылы растап тіркелу'),key='google_verify_signup',use_container_width=True):st.login()
                 st.caption(local('После подтверждения Google укажите имя, роль и пароль для нового аккаунта.','Google растағаннан кейін жаңа аккаунт үшін атыңызды, рөлді және құпиясөзді енгізіңіз.'))
-        st.caption(local('Вход по email и паролю. Для новых аккаунтов требуется подтверждение почты.','Email және құпиясөзбен кіру. Жаңа аккаунт үшін пошта расталуы қажет.'))
+        st.caption(local('Вход по email и паролю. Адрес проверяется только по формату; принадлежность почты не подтверждается.','Email және құпиясөзбен кіру. Тек пошта пішімі тексеріледі, иесі расталмайды.'))
 if not st.session_state.email:login_screen();st.stop()
 a=db.account(st.session_state.email)
-if not a or not a['active'] or (a['role']!='admin' and not ev.verified(a['email'])) or (a and ga.requires_google(a['email']) and st.session_state.get('auth_mode')!='google'):
+if not a or not a['active'] or (a and ga.requires_google(a['email']) and st.session_state.get('auth_mode')!='google'):
     st.session_state.pop('email',None);st.session_state.pop('auth_mode',None);st.rerun()
 email=a['email']; role=a['role']
 st.sidebar.markdown('## ✳ Smart STEM Lab')
@@ -507,7 +477,7 @@ elif page=='Әкімшілік' and role=='admin':
     if st.button(local('Проверить Gemini API','Gemini API тексеру'),key='gemini_check'):
         ok,msg=check_api()
         st.success(msg) if ok else st.error(msg)
-    st.write('Email verification: '+(local('настроено (доставка требует проверки)','бапталған (хат жеткізілуін тексеру керек)') if ev.configured() else local('не настроено — вход без подтверждения закрыт','бапталмаған — расталмаған кіру жабық')))
+    st.write('Email verification: '+local('не требуется для регистрации; адрес может быть неподтверждённым','тіркелу үшін міндетті емес; пошта расталмауы мүмкін'))
     st.write('Google OAuth: '+(local('настроен','бапталған') if ga.configured() else local('не настроен','бапталмаған')))
     if not ga.configured():st.caption('OAuth diagnostics: '+ga.config_status())
     st.caption('Render Environment: GEMINI_API_KEY, GEMINI_MODEL (optional), RESEND_API_KEY, EMAIL_FROM; Secret Files: stem-google.toml')
