@@ -1,17 +1,28 @@
 """Google OIDC account linking. Streamlit validates OIDC tokens; never accept email from a form."""
 import secrets
+from pathlib import Path
 import streamlit as st
 import storage as db
 
-def configured():
+def config_status():
     try:
         auth=st.secrets["auth"]
-        return all(str(auth.get(k,"")).strip() for k in ("client_id","client_secret","cookie_secret","redirect_uri","server_metadata_url")) and len(auth["cookie_secret"])>=32
-    except Exception:
-        return False
+        keys=("client_id","client_secret","cookie_secret","redirect_uri","server_metadata_url")
+        missing=[k for k in keys if not isinstance(auth.get(k),str) or not auth.get(k,"").strip()]
+        if missing:return "missing fields: "+", ".join(missing)
+        if len(auth["cookie_secret"])<32:return "cookie_secret must be at least 32 characters"
+        if not auth["client_id"].endswith(".apps.googleusercontent.com"):return "invalid Google client_id format"
+        if auth["server_metadata_url"]!="https://accounts.google.com/.well-known/openid-configuration":return "invalid Google metadata URL"
+        return "ok"
+    except Exception as exc:
+        exists=any(Path(p).is_file() for p in ("/etc/secrets/stem-google.toml","/etc/secrets/secrets.toml"))
+        return ("secret file present; " if exists else "expected Render secret file not found; ")+type(exc).__name__
+def configured():
+    return config_status()=="ok"
 
 def init():
     db.execute("CREATE TABLE IF NOT EXISTS google_identity_v1 (subject TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, linked_at TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS google_password_v1 (email TEXT PRIMARY KEY, enabled_at TEXT NOT NULL)")
 
 def identity():
     if not configured() or not st.user.is_logged_in:return None
@@ -26,7 +37,10 @@ def identity():
 def linked(email):
     return bool(db.query("SELECT subject FROM google_identity_v1 WHERE email=?",(email,)))
 
-def bind(subject,email,name,requested):
+def requires_google(email):
+    return linked(email) and not bool(db.query("SELECT email FROM google_password_v1 WHERE email=?",(email,)))
+
+def bind(subject,email,name,requested,password=None):
     if requested not in ("student","teacher"):return "invalid"
     with db.connection() as c:
         if db.DB:c.execute("SELECT pg_advisory_xact_lock(38167210)")
@@ -37,13 +51,21 @@ def bind(subject,email,name,requested):
         if old:return "conflict"
         a=c.execute(db.sql("SELECT role FROM accounts WHERE email=?"),(email,)).fetchone()
         if a and a["role"]=="admin":return "admin"
-        # A legacy password could have been chosen by somebody who did not own the email.
-        # Replace it with an unshared random password when binding verified Google identity.
-        salt=secrets.token_hex(16); password=db.hashpw(secrets.token_urlsafe(48),salt)
+        verified_before=bool(c.execute(db.sql("SELECT email FROM verified_email_v3 WHERE email=?"),(email,)).fetchone())
+        allow_password=False
         if a:
-            c.execute(db.sql("UPDATE accounts SET salt=?,pw=? WHERE email=?"),(salt,password,email))
+            if verified_before:
+                allow_password=True
+            else:
+                salt=secrets.token_hex(16); hashed=db.hashpw(secrets.token_urlsafe(48),salt)
+                c.execute(db.sql("UPDATE accounts SET salt=?,pw=? WHERE email=?"),(salt,hashed,email))
+                if a["role"]=="teacher":c.execute(db.sql("UPDATE accounts SET active=0 WHERE email=?"),(email,))
         else:
-            c.execute(db.sql("INSERT INTO accounts VALUES(?,?,?,?,?,?,?,?,?)"),(email,name.strip()[:80],salt,password,requested,"",requested,int(requested=="student"),db.now()))
+            if not isinstance(password,str) or not 10<=len(password)<=128:return "invalid"
+            salt=secrets.token_hex(16);hashed=db.hashpw(password,salt)
+            c.execute(db.sql("INSERT INTO accounts VALUES(?,?,?,?,?,?,?,?,?)"),(email,name.strip()[:80],salt,hashed,requested,"",requested,int(requested=="student"),db.now()))
+            allow_password=True
+        if allow_password:c.execute(db.sql("INSERT INTO google_password_v1 VALUES(?,?) ON CONFLICT(email) DO NOTHING"),(email,db.now()))
         c.execute(db.sql("INSERT INTO google_identity_v1 VALUES(?,?,?)"),(subject,email,db.now()))
         c.execute(db.sql("INSERT INTO verified_email_v3 VALUES(?,?) ON CONFLICT(email) DO NOTHING"),(email,db.now()))
     return "ok"

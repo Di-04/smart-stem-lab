@@ -7,4 +7,4 @@ textColor="#17243d"
 font="sans serif"
 
 [secrets]
-files = ["~/.streamlit/secrets.toml", ".streamlit/secrets.toml", "/etc/secrets/stem-google.toml"]
+files = ["~/.streamlit/secrets.toml", ".streamlit/secrets.toml", "/etc/secrets/secrets.toml", "/etc/secrets/stem-google.toml"]
