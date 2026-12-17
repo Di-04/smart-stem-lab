@@ -15,10 +15,10 @@ CAT=json.loads((BASE/'catalog.json').read_text(encoding='utf-8')); COURSES=json.
 STAGES=['Зерттеу сұрағы','Гипотеза және жоспар','Прототип және әдіс','Дерек жинау','Талдау және сынақ','Қорытынды және қорғау']
 GUIDE=['Өлшенетін сұрақ пен мәселені сипатта.','Гипотеза, тәуелсіз, тәуелді және бақылау айнымалыларын көрсет.','Жүйе сызбасы, құралдар, әдіс және қауіпсіздік шарттары.','Өлшемдер, бірліктер, қайталаулар және дерек көзі.','График, эталон, қате, шектеу және түсіндірме.','Сұраққа жауап, сандық дәлел, шектеу және келесі қадам.']
 ROLES={'student':'Білім алушы','teacher':'Оқытушы','admin':'Әкімшілік'}
-st.set_page_config(page_title='Smart STEM Lab | Academy',page_icon='🧪',layout='wide',initial_sidebar_state='collapsed')
+st.set_page_config(page_title='ALLQadam',page_icon='🧪',layout='wide',initial_sidebar_state='collapsed')
 st.markdown("""<style>
 :root{color-scheme:light}.stApp{background:#f7f8fc;color:#17243d} [data-testid="stSidebar"]{background:#fff;border-right:1px solid #e6e9f0} [data-testid="stSidebar"] [role="radiogroup"]{gap:5px} [data-testid="stSidebar"] label{border-radius:10px;padding:5px 8px} [data-testid="stSidebar"] label:hover{background:#f0f4ff} [data-testid="stHeader"]{background:#f7f8fc}
-h1,h2,h3{color:#17243d;letter-spacing:-.035em}.block-container{padding-top:2rem;max-width:1440px}.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#e4edff 0%,#edf2ff 62%,#f1e9ff 100%);color:#18264b;padding:36px 32px;border-radius:26px;margin:6px 0 22px;min-height:180px;border:1px solid #e1e7ff}.hero:after{content:"";position:absolute;width:180px;height:180px;right:-40px;top:-55px;border:30px solid #b6c9ff;border-radius:50%;opacity:.35;pointer-events:none}.hero h1{color:#17243d;font-size:clamp(2rem,4vw,3.1rem);line-height:1.08;margin:9px 0 14px;max-width:850px}.hero p{color:#435372;font-size:1.04rem;max-width:790px;line-height:1.65;margin:0}.eyebrow{color:#485cb2;font-size:.75rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase}.stButton button,.stDownloadButton button{border-radius:12px;font-weight:650;min-height:42px;transition:background .15s,border-color .15s}.stButton button:hover{border-color:#4168e9;background:#edf2ff;color:#1838ad}.stButton button[kind="primary"]{background:#315be7;color:white;border-color:#315be7}.stMetric{background:#fff;border:1px solid #e4e8f0;padding:18px;border-radius:18px}.tile{position:relative;border:1px solid #e1e6f1;background:linear-gradient(145deg,#fff,#f8faff);padding:20px;border-radius:19px;min-height:150px;transition:transform .15s,border-color .15s}.tile:hover{transform:translateY(-2px);border-color:#99b0ff}.tile h3{margin:14px 0 9px;font-size:1.16rem;line-height:1.25}.tile small{color:#4f607a;line-height:1.5}.tag{font-size:11px;font-weight:700;background:#e7edff;padding:6px 10px;border-radius:20px;color:#344da2}.foot{font-size:.78rem;color:#64748b;border-top:1px solid #e5e9f2;margin-top:28px;padding-top:16px}.stTabs [data-baseweb="tab-list"]{gap:10px}.stTabs [data-baseweb="tab"]{padding:10px}.feature-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}.feature-strip span{font-size:12px;background:white;border:1px solid #e1e6f2;border-radius:999px;padding:9px 12px;font-weight:700;color:#44547b}[data-testid="stForm"]{background:white;border:1px solid #e1e6f1;border-radius:20px;padding:20px}[data-testid="stExpander"]{background:#fff;border-radius:12px}.course-progress{font-size:.78rem;color:#536685}
+h1,h2,h3{color:#17243d;letter-spacing:-.035em}.block-container{padding-top:2rem;max-width:1440px}.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#e4edff 0%,#edf2ff 62%,#f1e9ff 100%);color:#18264b;padding:36px 32px;border-radius:26px;margin:6px 0 22px;min-height:180px;border:1px solid #e1e7ff}.hero:after{content:"";position:absolute;width:180px;height:180px;right:-40px;top:-55px;border:30px solid #b6c9ff;border-radius:50%;opacity:.35;pointer-events:none}.hero h1{color:#17243d;font-size:clamp(2rem,4vw,3.1rem);line-height:1.08;margin:9px 0 14px;max-width:850px}.hero p{color:#435372;font-size:1.04rem;max-width:790px;line-height:1.65;margin:0}.eyebrow{color:#485cb2;font-size:.75rem;font-weight:750;letter-spacing:.13em;text-transform:none}.stButton button,.stDownloadButton button{border-radius:12px;font-weight:650;min-height:42px;transition:background .15s,border-color .15s}.stButton button:hover{border-color:#4168e9;background:#edf2ff;color:#1838ad}.stButton button[kind="primary"]{background:#315be7;color:white;border-color:#315be7}.stMetric{background:#fff;border:1px solid #e4e8f0;padding:18px;border-radius:18px}.tile{position:relative;border:1px solid #e1e6f1;background:linear-gradient(145deg,#fff,#f8faff);padding:20px;border-radius:19px;min-height:150px;transition:transform .15s,border-color .15s}.tile:hover{transform:translateY(-2px);border-color:#99b0ff}.tile h3{margin:14px 0 9px;font-size:1.16rem;line-height:1.25}.tile small{color:#4f607a;line-height:1.5}.tag{font-size:11px;font-weight:700;background:#e7edff;padding:6px 10px;border-radius:20px;color:#344da2}.foot{font-size:.78rem;color:#64748b;border-top:1px solid #e5e9f2;margin-top:28px;padding-top:16px}.stTabs [data-baseweb="tab-list"]{gap:10px}.stTabs [data-baseweb="tab"]{padding:10px}.feature-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}.feature-strip span{font-size:12px;background:white;border:1px solid #e1e6f2;border-radius:999px;padding:9px 12px;font-weight:700;color:#44547b}[data-testid="stForm"]{background:white;border:1px solid #e1e6f1;border-radius:20px;padding:20px}[data-testid="stExpander"]{background:#fff;border-radius:12px}.course-progress{font-size:.78rem;color:#536685}
 @media(max-width:650px){.hero{padding:22px 18px}.hero h1{font-size:1.85rem}.tile{min-height:105px}.block-container{padding:1rem}}
 </style><style>
 /* Keep touch controls and learning content readable on small screens. */
@@ -44,7 +44,7 @@ h1,h2,h3{color:#17243d;letter-spacing:-.035em}.block-container{padding-top:2rem;
 @media(prefers-reduced-motion:reduce){.tile,.stButton button{transition:none!important}.tile:hover{transform:none!important}}
 </style>""",unsafe_allow_html=True)
 def esc(x):return html.escape(str(x))
-def hero(title,desc,eyebrow='SMART STEM ACADEMY  /  2026'):
+def hero(title,desc,eyebrow='ALLQadam'):
     st.markdown(f'<div class="hero"><div class="eyebrow">{esc(T(eyebrow))}</div><h1>{esc(T(title))}</h1><p>{esc(T(desc))}</p></div>',unsafe_allow_html=True)
 def tile(title,desc,tag='STEM'):
     st.markdown(f'<div class="tile"><span class="tag">{esc(T(tag))}</span><h3>{esc(T(title))}</h3><small>{esc(T(desc))}</small></div>',unsafe_allow_html=True)
@@ -116,7 +116,7 @@ google_gate()
 def login_screen():
     right,left=st.columns([1,1],gap='medium')
     with left:
-        hero(local('Создай свой первый Smart-проект','Алғашқы Smart жобаңды жаса'),local('От идеи к работающему прототипу. Учись на реальных задачах, программируй и проводи эксперименты.','Идеядан жұмыс істейтін прототипке дейін. Нақты тапсырмалар арқылы оқы, бағдарламала және тәжірибе жаса.'),'SMART STEM LAB / ACADEMY')
+        hero(local('Создай свой первый Smart-проект','Алғашқы Smart жобаңды жаса'),local('От идеи к работающему прототипу. Учись на реальных задачах, программируй и проводи эксперименты.','Идеядан жұмыс істейтін прототипке дейін. Нақты тапсырмалар арқылы оқы, бағдарламала және тәжірибе жаса.'),'ALLQadam')
         st.markdown('<div class="feature-strip"><span>01 / IoT</span><span>02 / AI</span><span>03 / Robotics</span><span>04 / PBL</span></div>',unsafe_allow_html=True)
         for col,num,label in zip(st.columns(3),['50','10','3'],[local('Проекты','Жоба'),local('Курсы','Курс'),local('Роли','Рөл')]):col.metric(label,num)
         st.markdown('### '+local('Учись через практику','Тәжірибе арқылы үйрен'))
@@ -170,7 +170,7 @@ a=db.account(st.session_state.email)
 if not a or not a['active'] or (a and ga.requires_google(a['email']) and st.session_state.get('auth_mode')!='google'):
     st.session_state.pop('email',None);st.session_state.pop('auth_mode',None);st.rerun()
 email=a['email']; role=a['role']
-st.sidebar.markdown('## ✳ Smart STEM Lab')
+st.sidebar.markdown('## ✳ ALLQadam')
 st.sidebar.caption(local('ТВОЯ УЧЕБНАЯ СРЕДА','СЕНІҢ ОҚУ КЕҢІСТІГІҢ'))
 st.sidebar.write(a['name']);st.sidebar.caption(ROLES[role]+' · '+(a['team'] or T('Топ бекітілмеген')))
 if ev.verified(email):st.sidebar.caption(local('✓ Email подтверждён','✓ Email расталды'))
@@ -483,4 +483,4 @@ elif page=='Әкімшілік' and role=='admin':
     st.caption('Render Environment: GEMINI_API_KEY, GEMINI_MODEL (optional), RESEND_API_KEY, EMAIL_FROM; Secret Files: stem-google.toml')
     st.write(T('50 жоба · 10 курс · 30 сабақ · 3 рөл'))
     aid('Әкімшілік','Платформа оқу мазмұны мен рұқсаттарын басқару.')
-st.markdown('<div class="foot">Smart STEM Lab · Сафина Диана · 7M01525 STEM · зерттеу прототипі</div>',unsafe_allow_html=True)
+st.markdown('<div class="foot">ALLQadam · Сафина Диана · 7M01525 STEM · зерттеу прототипі</div>',unsafe_allow_html=True)
